@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytic Rubric Generator – Production Ready</title>
+<style>
+:root {
+    --primary-color: #005a9c;
+    --secondary-color: #f0f8ff;
+    --border-color: #ccc;
+    --header-bg: #f7f7f7;
+    --button-bg: #007bff;
+    --button-hover-bg: #0056b3;
+    --danger-bg: #dc3545;
+    --danger-hover-bg: #c82333;
+    --font-family: 'Segoe UI', Tahoma, Verdana, sans-serif;
+}
+body {
+    font-family: var(--font-family);
+    line-height: 1.6;
+    margin: 0 auto;
+    padding: 20px;
+    max-width: 1200px;
+    color: #333;
+}
+h1, h2 {
+    color: var(--primary-color);
+    border-bottom: 2px solid var(--primary-color);
+    padding-bottom: 10px;
+}
+.container {
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    margin-bottom: 20px;
+    background-color: #fff;
+}
+label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+input[type="text"], input[type="number"], select, textarea {
+    width: 100%;
+    padding: 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    box-sizing: border-box;
+    margin-bottom: 10px;
+}
+textarea {
+    resize: vertical;
+    min-height: 60px;
+}
+.descriptor-box { font-weight: bold; }
+.feedback-box { background: #f7f7f7; font-size: 0.9em; }
+button {
+    padding: 10px 15px;
+    border: none;
+    border-radius: 4px;
+    color: white;
+    cursor: pointer;
+    font-size: 1em;
+    margin-right: 5px;
+    transition: background-color 0.2s;
+}
+.btn-add { background-color: var(--button-bg); }
+.btn-add:hover { background-color: var(--button-hover-bg); }
+.btn-remove { background-color: var(--danger-bg); }
+.btn-remove:hover { background-color: var(--danger-hover-bg); }
+.action-buttons button { background-color: #28a745; margin-bottom: 10px; }
+.action-buttons button:hover { background-color: #218838; }
+
+#performance-levels-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+}
+.level-card {
+    border: 1px dashed var(--border-color);
+    border-radius: 5px;
+    padding: 15px;
+    background-color: var(--secondary-color);
+}
+
+#rubric-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+}
+#rubric-table th, #rubric-table td {
+    border: 1px solid var(--border-color);
+    padding: 8px;
+    text-align: left;
+    vertical-align: top;
+}
+#rubric-table th { background-color: var(--header-bg); font-weight: bold; }
+#rubric-table td:first-child { width: 20%; }
+#rubric-table textarea { width: 100%; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<h1>📝 Analytic Rubric Generator</h1>
+<p>Create a rubric with performance levels, criteria, descriptors, feedback, and export options.</p>
+
+<div class="container">
+    <h2>1. Assessment Details</h2>
+    <label for="assessment-name">Assessment Name:</label>
+    <input type="text" id="assessment-name" placeholder="e.g., Final Research Paper">
+
+    <label for="course-outcomes">Link to Course Outcomes (Optional):</label>
+    <select id="course-outcomes" multiple>
+        <option value="clo1">CLO-1: Demonstrate critical thinking.</option>
+        <option value="clo2">CLO-2: Communicate effectively.</option>
+        <option value="clo3">CLO-3: Apply quantitative reasoning.</option>
+        <option value="clo4">CLO-4: Use discipline-specific research methods.</option>
+    </select>
+    <small>Hold Ctrl (Cmd on Mac) to select multiple outcomes.</small>
+</div>
+
+<div class="container">
+    <h2>2. Performance Levels (0-100%)</h2>
+    <p>Add levels from highest to lowest.</p>
+    <div id="performance-levels-container"></div>
+    <button id="add-level-btn" class="btn-add">Add Performance Level</button>
+</div>
+
+<div class="container">
+    <h2>3. Criteria & Descriptors + Feedback</h2>
+    <p>Each row is a criterion. Columns include a Descriptor (bold) and Feedback (light background).</p>
+    <table id="rubric-table">
+        <thead id="rubric-thead"></thead>
+        <tbody id="rubric-tbody"></tbody>
+    </table>
+    <button id="add-criterion-btn" class="btn-add">Add Criterion</button>
+</div>
+
+<div class="container action-buttons">
+    <h2>4. Export / Print / Load</h2>
+    <button id="print-btn">📄 Printable View</button>
+    <button id="save-btn">💾 Save Rubric</button>
+    <button id="export-word-btn" class="btn-add">📝 Export to Word</button>
+    <label for="load-file" style="display:inline-block; background-color: #17a2b8; color: white; padding: 10px 15px; border-radius: 4px; cursor: pointer;">📂 Load Rubric</label>
+    <input type="file" id="load-file" accept=".json" style="display:none;">
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const addLevelBtn = document.getElementById('add-level-btn');
+    const levelsContainer = document.getElementById('performance-levels-container');
+    const addCriterionBtn = document.getElementById('add-criterion-btn');
+    const rubricThead = document.getElementById('rubric-thead');
+    const rubricTbody = document.getElementById('rubric-tbody');
+    const printBtn = document.getElementById('print-btn');
+    const saveBtn = document.getElementById('save-btn');
+    const loadFile = document.getElementById('load-file');
+    const exportWordBtn = document.getElementById('export-word-btn');
+    const assessmentNameInput = document.getElementById('assessment-name');
+
+    let levelCount = 0, criterionCount = 0;
+
+    const getLevels = () => Array.from(levelsContainer.children).map(card => ({
+        name: card.querySelector('input[name="level-name"]').value.trim(),
+        score: parseInt(card.querySelector('input[name="level-score"]').value)
+    }));
+
+    const updateRubricTable = () => {
+        const levels = getLevels();
+        rubricThead.innerHTML = `<tr><th>Criteria</th>${levels.map(l=>`<th>${l.name}<br><small>0–${l.score}%</small></th>`).join('')}</tr>`;
+        rubricTbody.querySelectorAll('tr').forEach(row => {
+            const criterionName = row.querySelector('.criterion-name').value;
+            const oldValues = Array.from(row.querySelectorAll('td')).slice(1).map(td => {
+                const [desc, feedback] = td.querySelectorAll('textarea');
+                return { text: desc.value, feedback: feedback.value };
+            });
+            row.innerHTML = `<td>
+                <input type="text" value="${criterionName}" class="criterion-name">
+                <button class="btn-remove" data-remove-id="${row.id}">Remove Criterion</button>
+            </td>` + levels.map((_,i) => {
+                const val = oldValues[i] || { text:'', feedback:'' };
+                return `<td>
+                    <textarea placeholder="Description..." class="descriptor-box">${val.text}</textarea>
+                    <textarea placeholder="Feedback..." class="feedback-box">${val.feedback}</textarea>
+                </td>`;
+            }).join('');
+        });
+    };
+
+    const addLevel = (name='', score='') => {
+        levelCount++;
+        const card = document.createElement('div');
+        card.className = 'level-card';
+        card.id = `level-${levelCount}`;
+        card.innerHTML = `
+            <label>Level Name:</label>
+            <input type="text" name="level-name" value="${name}" placeholder="Ex: Exemplary">
+            <label>Max Percentage:</label>
+            <input type="number" name="level-score" value="${score}" min="0" max="100">
+            <button class="btn-remove" data-remove-id="${card.id}">Remove Level</button>`;
+        levelsContainer.appendChild(card);
+        updateRubricTable();
+    };
+
+    levelsContainer.addEventListener('click', e => {
+        if(e.target.classList.contains('btn-remove')){
+            document.getElementById(e.target.dataset.removeId).remove();
+            updateRubricTable();
+        }
+    });
+    levelsContainer.addEventListener('change', updateRubricTable);
+    addLevelBtn.addEventListener('click', ()=>addLevel());
+
+    const addCriterion = (name='', descriptors=[]) => {
+        criterionCount++;
+        const row = document.createElement('tr');
+        row.id = `criterion-${criterionCount}`;
+        const levels = getLevels();
+        row.innerHTML = `<td>
+            <input type="text" value="${name}" class="criterion-name">
+            <button class="btn-remove" data-remove-id="${row.id}">Remove Criterion</button>
+        </td>` + levels.map((_,i) => {
+            const val = descriptors[i] || { text:'', feedback:'' };
+            return `<td>
+                <textarea placeholder="Description..." class="descriptor-box">${val.text}</textarea>
+                <textarea placeholder="Feedback..." class="feedback-box">${val.feedback}</textarea>
+            </td>`;
+        }).join('');
+        rubricTbody.appendChild(row);
+    };
+
+    rubricTbody.addEventListener('click', e => {
+        if(e.target.classList.contains('btn-remove')){
+            document.getElementById(e.target.dataset.removeId).remove();
+        }
+    });
+    addCriterionBtn.addEventListener('click', ()=>addCriterion());
+
+    const collectRubricData = () => ({
+        assessmentName: assessmentNameInput.value,
+        selectedOutcomes: Array.from(document.getElementById('course-outcomes').selectedOptions).map(opt=>opt.value),
+        performanceLevels: getLevels(),
+        criteria: Array.from(rubricTbody.querySelectorAll('tr')).map(row=>({
+            name: row.querySelector('.criterion-name').value,
+            descriptors: Array.from(row.querySelectorAll('td')).slice(1).map(td=>{
+                const [desc, feedback] = td.querySelectorAll('textarea');
+                return { text: desc.value, feedback: feedback.value };
+            })
+        }))
+    });
+
+    const populateRubricFromData = data => {
+        levelsContainer.innerHTML = '';
+        rubricTbody.innerHTML = '';
+        assessmentNameInput.value = data.assessmentName || '';
+        Array.from(document.getElementById('course-outcomes').options).forEach(opt => {
+            opt.selected = (data.selectedOutcomes||[]).includes(opt.value);
+        });
+        (data.performanceLevels||[]).forEach(l=>addLevel(l.name, l.score));
+        (data.criteria||[]).forEach(c=>addCriterion(c.name, c.descriptors));
+        updateRubricTable();
+    };
+
+    saveBtn.addEventListener('click', ()=>{
+        const data = collectRubricData();
+        const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (data.assessmentName||'rubric').replace(/[^a-z0-9]/gi,'_').toLowerCase()+'.json';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    });
+
+    loadFile.addEventListener('change', e=>{
+        const file = e.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = evt => { try { populateRubricFromData(JSON.parse(evt.target.result)); } catch { alert('Invalid JSON file'); } };
+        reader.readAsText(file); e.target.value='';
+    });
+
+    printBtn.addEventListener('click', ()=>{
+        const data = collectRubricData();
+        const win = window.open('', '_blank');
+        let header = '<tr><th>Criteria</th>' + data.performanceLevels.map(l=>`<th>${l.name}<br><small>0–${l.score}%</small></th>`).join('') + '</tr>';
+        let body = '';
+        data.criteria.forEach(c=>{
+            body += `<tr><td><b>${c.name}</b></td>` + c.descriptors.map(d=>`<td><b>${d.text}</b><br><i>${d.feedback}</i></td>`).join('') + '</tr>';
+        });
+        const outcomesList = data.selectedOutcomes.map(v=>`<li>${document.querySelector(`#course-outcomes option[value="${v}"]`).textContent}</li>`).join('');
+        win.document.write(`<html><head><title>${data.assessmentName}</title></head><body style="font-family:sans-serif;">
+            <h1>${data.assessmentName}</h1>
+            ${outcomesList ? `<h3>Linked Course Outcomes:</h3><ul>${outcomesList}</ul>` : ''}
+            <table border="1" style="width:100%;border-collapse:collapse;">${header}${body}</table>
+        </body></html>`);
+        win.document.close(); win.print();
+    });
+
+    const generateWordContent = (data) => {
+        let tableHeader = '<tr><th>Criteria</th>' + data.performanceLevels.map(l=>`<th>${l.name}<br><small>0–${l.score}%</small></th>`).join('') + '</tr>';
+        let tableBody = '';
+        data.criteria.forEach(c=>{
+            tableBody += `<tr><td><b>${c.name}</b></td>` +
+                c.descriptors.map(d=>`<td><b>${d.text}</b><br><i>${d.feedback}</i></td>`).join('') + '</tr>';
+        });
+        const outcomesList = data.selectedOutcomes.map(v=>`<li>${document.querySelector(`#course-outcomes option[value="${v}"]`).textContent}</li>`).join('');
+        return `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head><meta charset="utf-8"><title>${data.assessmentName}</title></head>
+        <body>
+            <h1>${data.assessmentName}</h1>
+            ${outcomesList ? `<h3>Linked Course Outcomes:</h3><ul>${outcomesList}</ul>` : ''}
+            <table border="1" style="border-collapse:collapse;width:100%;">${tableHeader}${tableBody}</table>
+        </body></html>`;
+    };
+
+    const exportToWord = ()=>{
+        const data = collectRubricData();
+        const blob = new Blob(['\ufeff', generateWordContent(data)], { type:'application/msword' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (data.assessmentName||'rubric').replace(/[^a-z0-9]/gi,'_').toLowerCase() + '.doc';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    };
+    exportWordBtn.addEventListener('click', exportToWord);
+
+    // Initialize defaults
+    addLevel('Exemplary', 100);
+    addLevel('Proficient', 89);
+    addLevel('Developing', 79);
+    addLevel('Needs Improvement', 69);
+    addCriterion('Criterion 1', []);
+});
+</script>
+
+</body>
+</html>
